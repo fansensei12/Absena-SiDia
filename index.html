@@ -398,10 +398,14 @@
     #mainContent { flex: 1; padding: 20px; width: 100%; margin: 0 auto; }
     #mainContent > div:not(#panelKerjaGuru) { max-width: 1400px; width: 100%; margin: 0 auto; }
     #panelKerjaGuru { max-width: 1400px; width: 100%; margin: 0 auto; }
-    /* Mode input nilai: kunci tinggi agar hanya tabel yang scroll di dalam */
-    body.mode-input-nilai { overflow: hidden; height: 100vh; }
-    body.mode-input-nilai #halamanUtama { height: 100vh; overflow: hidden; }
-    body.mode-input-nilai #mainContent { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-bottom: 0; }
+    /* Mode input nilai: kunci tinggi agar hanya tabel yang scroll di dalam.
+       FIX: pakai dvh (tinggi layar HP yang sebenarnya, tanpa address bar) dan
+       overflow:clip (TIDAK bisa digeser programmatic oleh scrollIntoView/fokus
+       keyboard), sehingga header atas & ujung bawah tabel selalu tetap di tempatnya. */
+    body.mode-input-nilai { overflow: hidden; height: 100vh; height: 100dvh; }
+    body.mode-input-nilai #halamanUtama { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; overflow: clip; }
+    body.mode-input-nilai .app-header { position: relative; flex-shrink: 0; }
+    body.mode-input-nilai #mainContent { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; overflow: clip; padding-bottom: 0; }
     body.mode-input-nilai #panelKerjaGuru { flex: 1; display: flex !important; flex-direction: column; min-height: 0; margin-bottom: 0; }
     #halamanUtama { display: flex; flex-direction: column; min-height: 100vh; }
 
@@ -1215,6 +1219,11 @@
         <span id="labelBtnSimpan">Simpan Data</span>
         <span id="badgeJumlahDraft" style="display:none;background:rgba(255,255,255,0.25);border-radius:20px;padding:1px 7px;font-size:10px;">0</span>
       </button>
+      <!-- TOMBOL FULL SCREEN -->
+      <button onclick="toggleFullscreen()" id="btnFullscreen" title="Layar penuh" aria-label="Layar penuh"
+        style="display:none;align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#e2e8f0;cursor:pointer;">
+        <span id="ikonFullscreen" class="material-icons-round" style="font-size:20px;">fullscreen</span>
+      </button>
       <button onclick="navigasiKe('dashboard')" id="tabDashboard" class="nav-tab aktif"><span class="material-icons-round" style="font-size:15px;">dashboard</span> Dashboard</button>
       <button onclick="navigasiKe('input')" id="tabInput" class="nav-tab"><span class="material-icons-round" style="font-size:15px;">edit_note</span> Input Nilai</button>
       <button onclick="navigasiKe('leger')" id="tabLeger" class="nav-tab"><span class="material-icons-round" style="font-size:15px;">grid_view</span> Rekap e-Rapor</button>
@@ -1427,7 +1436,7 @@
         </div>
       </div>
       <!-- TABEL SISWA -->
-      <div style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
+      <div id="wadahTabelNilai" style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
         <table class="tabel-nilai" style="border-collapse:collapse;">
           <thead style="position:sticky;top:0;z-index:6;">
             <tr>
@@ -2029,9 +2038,60 @@
       target.focus();
       target.select();
       // Scroll halus agar sel target terlihat
-      target.closest('tr').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      gulirBarisKeTampil(target.closest('tr'));
     }
   }
+
+  // ===== FULL SCREEN =====
+  // Didukung Chrome/Edge/Firefox (Android, PC) dan Safari iPad.
+  // iPhone tidak mendukung, jadi tombol otomatis disembunyikan.
+  function elemenFullscreen() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function toggleFullscreen() {
+    const de = document.documentElement;
+    if (elemenFullscreen()) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      const req = de.requestFullscreen || de.webkitRequestFullscreen;
+      if (req) { const r = req.call(de); if (r && r.catch) r.catch(function(){}); }
+    }
+  }
+  function perbaruiTombolFullscreen() {
+    const ikon = document.getElementById('ikonFullscreen');
+    if (ikon) ikon.innerText = elemenFullscreen() ? 'fullscreen_exit' : 'fullscreen';
+  }
+  document.addEventListener('fullscreenchange', perbaruiTombolFullscreen);
+  document.addEventListener('webkitfullscreenchange', perbaruiTombolFullscreen);
+  document.addEventListener('DOMContentLoaded', function () {
+    const de = document.documentElement;
+    const didukung = !!(de.requestFullscreen || de.webkitRequestFullscreen);
+    const b = document.getElementById('btnFullscreen');
+    if (b && didukung) b.style.display = 'flex';
+  });
+
+  // FIX: scrollIntoView() ikut menggeser SEMUA elemen induk (termasuk yang
+  // overflow:hidden), akibatnya header atas terdorong keluar layar. Fungsi ini
+  // hanya menggulir wadah tabel saja.
+  function gulirBarisKeTampil(tr) {
+    const wadah = document.getElementById('wadahTabelNilai');
+    if (!wadah || !tr) return;
+    const thead = wadah.querySelector('thead');
+    const tinggiHead = thead ? thead.offsetHeight : 0;
+    const atasTr = tr.offsetTop, bawahTr = atasTr + tr.offsetHeight;
+    if (atasTr - tinggiHead < wadah.scrollTop) wadah.scrollTop = atasTr - tinggiHead;
+    else if (bawahTr > wadah.scrollTop + wadah.clientHeight) wadah.scrollTop = bawahTr - wadah.clientHeight;
+  }
+
+  // Pengaman: jika browser (mis. keyboard HP saat fokus ke kolom nilai) mencoba
+  // menggeser halaman, kembalikan ke posisi 0 supaya header tidak hilang.
+  document.addEventListener('focusin', function () {
+    if (!document.body.classList.contains('mode-input-nilai')) return;
+    ['halamanUtama', 'mainContent', 'panelKerjaGuru'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el && el.scrollTop !== 0) el.scrollTop = 0;
+    });
+    if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+    if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+  });
 
   // ===== PASTE DARI EXCEL =====
   // Format paste Excel: kolom dipisah TAB, baris dipisah newline
