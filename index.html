@@ -3,7 +3,10 @@
 <head>
   <base target="_top">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -493,6 +496,14 @@
       color:#e2e8f0; cursor:pointer; transition:all 0.2s; }
     .btn-tema:hover { background:rgba(255,255,255,0.14); transform:translateY(-1px); }
     #btnTemaLogin { position:fixed; top:14px; right:14px; z-index:60; }
+    /* ===== LAYAR PENUH SEMU (dipakai jika Fullscreen API diblokir: iPhone, bingkai Google Sites, dll) ===== */
+    body.fs-semu { overflow: hidden !important; }
+    body.fs-semu #halamanUtama { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; height: var(--vvh, 100dvh); min-height: 0; overflow: auto; z-index: 30; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    body.fs-semu .app-footer { display: none !important; }
+    body.fs-semu .app-header { padding: 6px 12px !important; }
+    body.fs-semu .app-header .logo-icon, body.fs-semu .app-header .hdr-profil { display: none !important; }
+    body.fs-semu .app-header h1 { font-size: 15px !important; }
+    body.fs-semu .app-header .nav-tab { padding-top: 7px; padding-bottom: 7px; }
     /* Seleksi sel untuk salin */
     .inp-nilai.sel-nilai { background:rgba(167,139,250,0.30) !important; box-shadow:inset 0 0 0 2px #a78bfa !important; }
     body.sedang-pilih-sel, body.sedang-pilih-sel * { user-select:none !important; -webkit-user-select:none !important; }
@@ -2133,7 +2144,7 @@ html[data-tema="terang"] [style*="background:rgba(124,58,237,0.12)"] { backgroun
           <h1 style="font-size:18px;font-weight:900;color:#f1f5f9;letter-spacing:-0.02em;">ABSENA SiDia</h1>
           <span style="font-size:10px;font-weight:800;color:#d97706;letter-spacing:0.05em;">By NOOR IRFAN</span>
         </div>
-        <p style="font-size:11px;color:#475569;">Profil: <span id="labelNamaUser" style="font-weight:800;color:#e2e8f0;">—</span> &bull; <span id="labelMapelProfil" style="font-weight:800;color:#c0182a;">—</span></p>
+        <p class="hdr-profil" style="font-size:11px;color:#475569;">Profil: <span id="labelNamaUser" style="font-weight:800;color:#e2e8f0;">—</span> &bull; <span id="labelMapelProfil" style="font-weight:800;color:#c0182a;">—</span></p>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -2150,7 +2161,7 @@ html[data-tema="terang"] [style*="background:rgba(124,58,237,0.12)"] { backgroun
       </button>
       <!-- TOMBOL FULL SCREEN -->
       <button onclick="toggleFullscreen()" id="btnFullscreen" title="Layar penuh" aria-label="Layar penuh"
-        style="display:none;align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#e2e8f0;cursor:pointer;">
+        style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#e2e8f0;cursor:pointer;">
         <span id="ikonFullscreen" class="material-icons-round" style="font-size:20px;">fullscreen</span>
       </button>
       <button onclick="navigasiKe('dashboard')" id="tabDashboard" class="nav-tab aktif"><span class="material-icons-round" style="font-size:15px;">dashboard</span> Dashboard</button>
@@ -3004,27 +3015,85 @@ html[data-tema="terang"] [style*="background:rgba(124,58,237,0.12)"] { backgroun
     }
   }
 
-  // ===== FULL SCREEN =====
-  function elemenFullscreen() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
-  function toggleFullscreen() {
-    const de = document.documentElement;
-    if (elemenFullscreen()) {
-      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-    } else {
-      const req = de.requestFullscreen || de.webkitRequestFullscreen;
-      if (req) { const r = req.call(de); if (r && r.catch) r.catch(function(){}); }
+  // ===== FULL SCREEN (berlapis) =====
+  // 1) Fullscreen API asli (Chrome/Edge/Firefox/Safari desktop & Android, di luar bingkai)
+  // 2) Jika diblokir di dalam bingkai (Google Sites): buka halaman penuh aplikasi di jendela utama
+  // 3) Jika tetap tidak bisa (iPhone, dll): "layar penuh semu" = menutupi seluruh area tampilan
+  const DI_DALAM_BINGKAI = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+  function elemenFullscreen() {
+    return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+  }
+  function layarPenuhSemuAktif() { return document.body.classList.contains('fs-semu'); }
+
+  function masukLayarPenuhSemu() {
+    document.body.classList.add('fs-semu');
+    perbaruiTombolFullscreen();
+    sinkronTinggiViewport();
+    window.scrollTo(0, 1);
+    const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    tampilToastSalin(iOS ? 'Layar penuh aktif. Untuk menyembunyikan bilah Safari: Bagikan → Tambah ke Layar Utama'
+                         : 'Layar penuh aktif. Ketuk tombol sekali lagi untuk keluar', 'fullscreen');
+  }
+  function keluarLayarPenuhSemu() {
+    document.body.classList.remove('fs-semu');
+    perbaruiTombolFullscreen();
+    sinkronTinggiViewport();
+  }
+
+  // Dipakai saat berada di dalam bingkai yang melarang layar penuh (mis. Google Sites)
+  function bukaHalamanPenuhAplikasi() {
+    const badge = document.getElementById('badgeJumlahDraft');
+    const adaDraft = badge && badge.style.display !== 'none' && parseInt(badge.innerText) > 0;
+    if (adaDraft) {
+      // Draft tersimpan per halaman; jangan pindah halaman sebelum disimpan
+      masukLayarPenuhSemu();
+      tampilToastSalin('Ada nilai belum disimpan. Klik Simpan Data dulu, lalu coba layar penuh lagi untuk memakai seluruh layar', 'info');
+      return;
+    }
+    tampilToastSalin('Membuka halaman penuh…', 'open_in_full');
+    try {
+      window.top.location.href = APPS_SCRIPT_URL;
+    } catch (e) {
+      const w = window.open(APPS_SCRIPT_URL, '_blank');
+      if (!w) masukLayarPenuhSemu();
     }
   }
-  function perbaruiTombolFullscreen() {
-    const ikon = document.getElementById('ikonFullscreen');
-    if (ikon) ikon.innerText = elemenFullscreen() ? 'fullscreen_exit' : 'fullscreen';
+
+  function cadanganLayarPenuh() {
+    if (elemenFullscreen()) return;
+    if (DI_DALAM_BINGKAI) bukaHalamanPenuhAplikasi();
+    else masukLayarPenuhSemu();
   }
-  document.addEventListener('fullscreenchange', perbaruiTombolFullscreen);
-  document.addEventListener('webkitfullscreenchange', perbaruiTombolFullscreen);
-  document.addEventListener('DOMContentLoaded', function () {
+
+  function toggleFullscreen() {
+    if (elemenFullscreen()) {
+      const ex = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+      if (ex) { const r = ex.call(document); if (r && r.catch) r.catch(function () {}); }
+      return;
+    }
+    if (layarPenuhSemuAktif()) { keluarLayarPenuhSemu(); return; }
     const de = document.documentElement;
+    const req = de.requestFullscreen || de.webkitRequestFullscreen || de.mozRequestFullScreen || de.msRequestFullscreen;
+    if (!req) { cadanganLayarPenuh(); return; }
+    try {
+      const r = req.call(de);
+      if (r && r.then) r.catch(cadanganLayarPenuh);
+      else setTimeout(cadanganLayarPenuh, 450);   // API lama tanpa Promise
+    } catch (e) { cadanganLayarPenuh(); }
+  }
+  function perbaruiTombolFullscreen() {
+    const aktif = !!elemenFullscreen() || layarPenuhSemuAktif();
+    const ikon = document.getElementById('ikonFullscreen');
+    if (ikon) ikon.innerText = aktif ? 'fullscreen_exit' : 'fullscreen';
     const b = document.getElementById('btnFullscreen');
-    if (b && (de.requestFullscreen || de.webkitRequestFullscreen)) b.style.display = 'flex';
+    if (b) { b.title = aktif ? 'Keluar layar penuh' : 'Layar penuh'; b.setAttribute('aria-label', b.title); }
+  }
+  ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      if (elemenFullscreen()) document.body.classList.remove('fs-semu');
+      perbaruiTombolFullscreen();
+      sinkronTinggiViewport();
+    });
   });
 
   // ===== SINKRON TINGGI LAYAR (address bar & keyboard layar) =====
@@ -3269,7 +3338,7 @@ html[data-tema="terang"] [style*="background:rgba(124,58,237,0.12)"] { backgroun
     } else cadangan();
   }
 
-  function tampilToastSalin(pesan) {
+  function tampilToastSalin(pesan, ikon) {
     let toast = document.getElementById('toastSalin');
     if (!toast) {
       toast = document.createElement('div');
@@ -3279,15 +3348,19 @@ html[data-tema="terang"] [style*="background:rgba(124,58,237,0.12)"] { backgroun
         padding:10px 22px;border-radius:40px;border:1px solid rgba(167,139,250,0.4);
         box-shadow:0 8px 30px rgba(0,0,0,0.5);z-index:9999;transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1);
         display:flex;align-items:center;gap:8px;white-space:nowrap;opacity:0;`;
-      toast.innerHTML = `<span class="material-icons-round" style="font-size:16px;">content_copy</span><span id="toastSalinMsg"></span>`;
+      toast.innerHTML = `<span id="toastSalinIkon" class="material-icons-round" style="font-size:16px;">content_copy</span><span id="toastSalinMsg"></span>`;
       document.body.appendChild(toast);
     }
     document.getElementById('toastSalinMsg').innerText = pesan;
+    document.getElementById('toastSalinIkon').innerText = ikon || 'content_copy';
+    toast.style.whiteSpace = pesan.length > 48 ? 'normal' : 'nowrap';
+    toast.style.maxWidth = 'min(92vw, 420px)';
+    toast.style.textAlign = 'center';
     setTimeout(() => { toast.style.opacity='1'; toast.style.transform='translateX(-50%) translateY(0)'; }, 10);
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => {
       toast.style.opacity='0'; toast.style.transform='translateX(-50%) translateY(60px)';
-    }, 2500);
+    }, pesan.length > 48 ? 5500 : 2500);
   }
 
   // ===== PASTE DARI EXCEL =====
